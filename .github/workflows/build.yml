@@ -28,11 +28,11 @@ jobs:
       - name: Enable Android platform
         run: flutter config --enable-android
 
-      - name: Remove template widget test
-        run: rm -f test/widget_test.dart
-
       - name: Create Android project files
         run: flutter create --platforms=android --project-name joker_app .
+
+      - name: Remove template widget test
+        run: rm -f test/widget_test.dart
 
       - name: Install dependencies
         run: flutter pub get
