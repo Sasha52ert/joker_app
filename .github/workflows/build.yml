@@ -31,6 +31,11 @@ jobs:
       - name: Create Android project files
         run: flutter create --platforms=android --project-name joker_app .
 
+      - name: Update Kotlin version
+        run: |
+          sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "2.4.0"/' android/settings.gradle
+          sed -i "s/ext.kotlin_version = '[^']*'/ext.kotlin_version = '2.4.0'/" android/build.gradle
+
       - name: Remove template widget test
         run: rm -f test/widget_test.dart
 
