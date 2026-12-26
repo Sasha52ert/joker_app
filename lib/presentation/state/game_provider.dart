@@ -23,12 +23,16 @@ class GameNotifier extends StateNotifier<GameState?> {
       Player(id: 0, name: 'Вы', isHuman: true),
       Player(id: 1, name: 'ИИ', isHuman: false),
     ];
+
+    // Раздача строго по 7 карт каждому
     for (int i = 0; i < 7; i++) {
       for (final p in players) {
         final c = deck.draw();
         if (c != null) p.hand.add(c);
       }
     }
+
+    // Стартовая карта ряда
     final startCard = deck.draw();
     final row = <Card>[if (startCard != null) startCard];
 
@@ -68,8 +72,7 @@ class GameNotifier extends StateNotifier<GameState?> {
 
   bool meldCards(List<Card> selected) {
     final s = state;
-    if (s == null) return false;
-    if (s.phase != TurnPhase.meld && s.phase != TurnPhase.discard) return false;
+    if (s == null || s.phase != TurnPhase.meld) return false;
     final meld = _engine.validateMeld(selected);
     if (meld == null) return false;
     for (final c in selected) {
@@ -87,15 +90,16 @@ class GameNotifier extends StateNotifier<GameState?> {
     return true;
   }
 
+  /// После выкладок игрок обязан сбросить 1 карту в ряд (чтобы рука не росла).
   void proceedToDiscard() {
     final s = state;
     if (s == null || s.phase != TurnPhase.meld) return;
-    if (s.tookFromRow) {
-      s.phase = TurnPhase.discard;
-      state = s.copyWith(phase: TurnPhase.discard);
-    } else {
-      _endTurn();
+    if (s.current.hand.isEmpty) {
+      _endRound(endedBy: s.current.id);
+      return;
     }
+    s.phase = TurnPhase.discard;
+    state = s.copyWith(phase: TurnPhase.discard);
   }
 
   void discardCard(Card card) {
