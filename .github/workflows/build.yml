@@ -19,6 +19,9 @@ jobs:
           channel: 'stable'
           flutter-version: '3.24.0'
 
+      - name: Generate Android project
+        run: flutter create --platforms android .
+
       - name: Install dependencies
         run: flutter pub get
 
