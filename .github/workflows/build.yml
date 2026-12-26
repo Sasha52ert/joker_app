@@ -19,8 +19,14 @@ jobs:
           channel: 'stable'
           flutter-version: '3.24.0'
 
-      - name: Generate Android project
-        run: flutter create --platforms android .
+      - name: Enable Android platform
+        run: flutter config --enable-android
+
+      - name: Create Android project files
+        run: flutter create --platforms=android --org com.example --project-name joker_app .
+
+      - name: Verify Android folder
+        run: ls -la android
 
       - name: Install dependencies
         run: flutter pub get
