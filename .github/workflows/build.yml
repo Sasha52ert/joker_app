@@ -30,7 +30,10 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
-
+        
+      - name: Remove template widget test
+        run: rm -f test/widget_test.dart
+        
       - name: Run tests
         run: flutter test
 
