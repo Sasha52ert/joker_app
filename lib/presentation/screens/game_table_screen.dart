@@ -1,290 +1,369 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/theme/app_theme.dart';
+import 'package:flutter/material.dart' hide Card;
+import 'dart:math' as math;
 import '../../data/models/card.dart';
-import '../../data/models/game_state.dart';
-import '../state/game_provider.dart';
-import '../widgets/card_widget.dart';
-import 'result_screen.dart';
 
-class GameTableScreen extends ConsumerStatefulWidget {
-  const GameTableScreen({super.key});
+class CardWidget extends StatelessWidget {
+  const CardWidget({
+    super.key,
+    required this.card,
+    this.onTap,
+    this.selected = false,
+    this.width = 56,
+    this.height = 82,
+  });
 
-  @override
-  ConsumerState<GameTableScreen> createState() => _GameTableScreenState();
-}
-
-class _GameTableScreenState extends ConsumerState<GameTableScreen> {
-  final _selected = <Card>[];
-
-  void _toggle(Card c) {
-    setState(() {
-      if (_selected.contains(c)) {
-        _selected.remove(c);
-      } else {
-        _selected.add(c);
-      }
-    });
-  }
+  final Card card;
+  final VoidCallback? onTap;
+  final bool selected;
+  final double width;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(gameProvider);
-    if (state == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
+    final mainColor = card.isJoker
+        ? Colors.purple
+        : (card.isRed ? Colors.red.shade700 : Colors.black87);
 
-    if (state.isFinished) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const ResultScreen()),
-        );
-      });
-    }
+    final isFace = card.isJoker ||
+        card.rank == Rank.jack ||
+        card.rank == Rank.queen ||
+        card.rank == Rank.king;
 
-    final notifier = ref.read(gameProvider.notifier);
-    final human = state.players.firstWhere((p) => p.isHuman);
-    final ai = state.players.firstWhere((p) => !p.isHuman);
-    final isHumanTurn = state.current.isHuman;
-
-    final screenWidth = MediaQuery.of(context).size.width;
-    final handCount = human.hand.isEmpty ? 1 : human.hand.length;
-    final double handCardWidth =
-        ((screenWidth - 24) / handCount).clamp(32.0, 58.0);
-    final double handCardHeight = handCardWidth * 1.45;
-
-    return Scaffold(
-      backgroundColor: kTableGreen,
-      appBar: AppBar(
-        backgroundColor: kTableGreen,
-        title: Text(
-          'Колода: ${state.deck.length}  |  Ряд: ${state.row.length}',
-          style: const TextStyle(color: kGold, fontSize: 16),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.exit_to_app, color: kGold),
-            onPressed: () => Navigator.pop(context),
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: selected ? Colors.yellow : Colors.black26,
+            width: selected ? 3.5 : 1,
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Рука ИИ (рубашки)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'ИИ (${ai.cardCount}): ',
-                    style: const TextStyle(color: kGold, fontSize: 12),
-                  ),
-                  for (int i = 0; i < ai.cardCount; i++)
-                    Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                      width: 20,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: Colors.blue[900],
-                        borderRadius: BorderRadius.circular(3),
-                        border: Border.all(color: kGold, width: 1),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-
-            // Комбинации (выкладки) ИИ и игрока
-            if (ai.melds.isNotEmpty || human.melds.isNotEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                color: Colors.black26,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (ai.melds.isNotEmpty) ...[
-                      const Text('Комбинации ИИ:',
-                          style: TextStyle(color: kGold, fontSize: 11)),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final meld in ai.melds)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: Row(
-                                  children: [
-                                    for (final c in meld.cards)
-                                      Padding(
-                                        padding:
-                                            const EdgeInsets.only(right: 1),
-                                        child: CardWidget(
-                                          card: c,
-                                          width: 26,
-                                          height: 38,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (human.melds.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      const Text('Ваши комбинации:',
-                          style: TextStyle(color: kGold, fontSize: 11)),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final meld in human.melds)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: Row(
-                                  children: [
-                                    for (final c in meld.cards)
-                                      Padding(
-                                        padding:
-                                            const EdgeInsets.only(right: 1),
-                                        child: CardWidget(
-                                          card: c,
-                                          width: 26,
-                                          height: 38,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-
-            // Ряд / стол
-            Expanded(
-              child: Center(
-                child: state.row.isEmpty
-                    ? const Text('Ряд пуст',
-                        style: TextStyle(color: Colors.white54))
-                    : SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            for (int i = 0; i < state.row.length; i++)
-                              Padding(
-                                padding: const EdgeInsets.all(2),
-                                child: CardWidget(
-                                  card: state.row[i],
-                                  width: 52,
-                                  height: 76,
-                                  onTap: isHumanTurn &&
-                                          state.phase == TurnPhase.take
-                                      ? () => notifier.takeFromRow(i)
-                                      : null,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-              ),
-            ),
-
-            // Подсказка / статус хода
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Text(
-                !isHumanTurn
-                    ? 'Ход ИИ...'
-                    : state.phase == TurnPhase.take
-                        ? 'Возьмите карту из колоды или из ряда'
-                        : state.phase == TurnPhase.meld
-                            ? 'Выберите карты для комбинации или переходите к сбросу'
-                            : 'Нажмите на карту в руке, чтобы сбросить её в ряд',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: kGold, fontSize: 12),
-              ),
-            ),
-
-            // Кнопки действий
-            if (isHumanTurn && state.phase == TurnPhase.take)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: ElevatedButton(
-                  onPressed: state.deck.isEmpty ? null : notifier.takeFromDeck,
-                  child: const Text('Взять из колоды'),
-                ),
-              ),
-
-            if (isHumanTurn && state.phase == TurnPhase.meld)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    ElevatedButton(
-                      onPressed: _selected.isEmpty
-                          ? null
-                          : () {
-                              final ok =
-                                  notifier.meldCards(List.of(_selected));
-                              if (ok) setState(() => _selected.clear());
-                            },
-                      child: const Text('Выложить'),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      onPressed: () {
-                        setState(() => _selected.clear());
-                        notifier.proceedToDiscard();
-                      },
-                      child: const Text('К сбросу'),
-                    ),
-                  ],
-                ),
-              ),
-
-            // Рука игрока (всегда помещается по ширине)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-              color: Colors.black26,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (final card in human.hand)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 1),
-                      child: CardWidget(
-                        card: card,
-                        width: handCardWidth,
-                        height: handCardHeight,
-                        selected: _selected.contains(card),
-                        onTap: () {
-                          if (!isHumanTurn) return;
-                          if (state.phase == TurnPhase.discard) {
-                            notifier.discardCard(card);
-                          } else if (state.phase == TurnPhase.meld) {
-                            _toggle(card);
-                          }
-                        },
-                      ),
-                    ),
-                ],
-              ),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black38,
+              blurRadius: 3,
+              offset: Offset(0, 2),
             ),
           ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: Stack(
+            children: [
+              if (isFace)
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _FaceCardPainter(
+                      rank: card.rank,
+                      isJoker: card.isJoker,
+                      mainColor: mainColor,
+                    ),
+                  ),
+                )
+              else
+                Center(
+                  child: Text(
+                    card.suitSymbol,
+                    style: TextStyle(
+                      fontSize: width * 0.45,
+                      color: mainColor,
+                    ),
+                  ),
+                ),
+              Positioned(
+                left: 3,
+                top: 2,
+                child: Text(
+                  card.isJoker ? '★' : card.rankSymbol,
+                  style: TextStyle(
+                    fontSize: width * 0.22,
+                    fontWeight: FontWeight.bold,
+                    color: mainColor,
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 3,
+                bottom: 2,
+                child: Text(
+                  card.isJoker ? '🃏' : card.suitSymbol,
+                  style: TextStyle(
+                    fontSize: width * 0.22,
+                    color: mainColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+class _FaceCardPainter extends CustomPainter {
+  _FaceCardPainter({
+    required this.rank,
+    required this.isJoker,
+    required this.mainColor,
+  });
+
+  final Rank? rank;
+  final bool isJoker;
+  final Color mainColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final centerX = w / 2;
+
+    final bgPaint = Paint()
+      ..color = isJoker
+          ? const Color(0xFFFFF3E0)
+          : const Color(0xFFFFF8E1);
+    canvas.drawRect(Rect.fromLTWH(0, 0, w, h), bgPaint);
+
+    final framePaint = Paint()
+      ..color = mainColor.withOpacity(0.3)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    canvas.drawRect(
+      Rect.fromLTWH(w * 0.12, h * 0.1, w * 0.76, h * 0.8),
+      framePaint,
+    );
+
+    if (isJoker) {
+      _drawJoker(canvas, size, centerX);
+    } else if (rank == Rank.jack) {
+      _drawJack(canvas, size, centerX);
+    } else if (rank == Rank.queen) {
+      _drawQueen(canvas, size, centerX);
+    } else if (rank == Rank.king) {
+      _drawKing(canvas, size, centerX);
+    }
+  }
+
+  void _drawFaceBase(Canvas canvas, double cx, double cy, double r, Color skin) {
+    final facePaint = Paint()..color = skin;
+    canvas.drawCircle(Offset(cx, cy), r, facePaint);
+    final eyePaint = Paint()..color = Colors.black87;
+    canvas.drawCircle(Offset(cx - r * 0.35, cy - r * 0.1), r * 0.08, eyePaint);
+    canvas.drawCircle(Offset(cx + r * 0.35, cy - r * 0.1), r * 0.08, eyePaint);
+    final mouthPaint = Paint()
+      ..color = Colors.red.shade700
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    canvas.drawArc(
+      Rect.fromCenter(
+          center: Offset(cx, cy + r * 0.15), width: r * 0.7, height: r * 0.5),
+      0.1,
+      math.pi - 0.2,
+      false,
+      mouthPaint,
+    );
+  }
+
+  void _drawCrown(Canvas canvas, double cx, double y, double w, Color color) {
+    final p = Path();
+    p.moveTo(cx - w * 0.5, y);
+    p.lineTo(cx - w * 0.55, y - w * 0.35);
+    p.lineTo(cx - w * 0.2, y - w * 0.15);
+    p.lineTo(cx, y - w * 0.45);
+    p.lineTo(cx + w * 0.2, y - w * 0.15);
+    p.lineTo(cx + w * 0.55, y - w * 0.35);
+    p.lineTo(cx + w * 0.5, y);
+    p.close();
+    canvas.drawPath(p, Paint()..color = color);
+    canvas.drawPath(
+      p,
+      Paint()
+        ..color = Colors.amber.shade900
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+  }
+
+  void _drawJack(Canvas canvas, Size size, double cx) {
+    final w = size.width;
+    final h = size.height;
+    final color = Colors.blue.shade800;
+
+    final bodyPaint = Paint()..color = color.withOpacity(0.85);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.25, h * 0.58, w * 0.5, h * 0.28),
+        const Radius.circular(6),
+      ),
+      bodyPaint,
+    );
+
+    _drawFaceBase(canvas, cx, h * 0.42, w * 0.17, const Color(0xFFFFE0B2));
+
+    final hatPaint = Paint()..color = color;
+    canvas.drawArc(
+      Rect.fromCenter(
+          center: Offset(cx, h * 0.32), width: w * 0.52, height: h * 0.22),
+      math.pi,
+      math.pi,
+      true,
+      hatPaint,
+    );
+    final featherPaint = Paint()
+      ..color = Colors.amber
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2;
+    canvas.drawLine(
+      Offset(cx + w * 0.22, h * 0.28),
+      Offset(cx + w * 0.38, h * 0.16),
+      featherPaint,
+    );
+  }
+
+  void _drawQueen(Canvas canvas, Size size, double cx) {
+    final w = size.width;
+    final h = size.height;
+    final color = Colors.pink.shade700;
+
+    final dressPaint = Paint()..color = color.withOpacity(0.75);
+    final dress = Path()
+      ..moveTo(cx - w * 0.22, h * 0.6)
+      ..lineTo(cx + w * 0.22, h * 0.6)
+      ..lineTo(cx + w * 0.32, h * 0.85)
+      ..lineTo(cx - w * 0.32, h * 0.85)
+      ..close();
+    canvas.drawPath(dress, dressPaint);
+
+    final hairPaint = Paint()..color = Colors.brown.shade400;
+    canvas.drawOval(
+      Rect.fromCenter(
+          center: Offset(cx, h * 0.42), width: w * 0.44, height: h * 0.34),
+      hairPaint,
+    );
+
+    _drawFaceBase(canvas, cx, h * 0.42, w * 0.16, const Color(0xFFFFE0B2));
+
+    _drawCrown(canvas, cx, h * 0.33, w * 0.36, Colors.amber.shade300);
+
+    final neckPaint = Paint()..color = Colors.amber;
+    canvas.drawCircle(Offset(cx, h * 0.6), w * 0.04, neckPaint);
+  }
+
+  void _drawKing(Canvas canvas, Size size, double cx) {
+    final w = size.width;
+    final h = size.height;
+    final color = Colors.red.shade800;
+
+    final robePaint = Paint()..color = color.withOpacity(0.85);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.22, h * 0.58, w * 0.56, h * 0.28),
+        const Radius.circular(6),
+      ),
+      robePaint,
+    );
+
+    _drawFaceBase(canvas, cx, h * 0.42, w * 0.17, const Color(0xFFFFE0B2));
+
+    final beardPaint = Paint()..color = Colors.white;
+    final beard = Path()
+      ..moveTo(cx - w * 0.16, h * 0.45)
+      ..quadraticBezierTo(cx, h * 0.66, cx + w * 0.16, h * 0.45)
+      ..close();
+    canvas.drawPath(beard, beardPaint);
+
+    _drawCrown(canvas, cx, h * 0.32, w * 0.42, Colors.amber.shade600);
+
+    final scepterPaint = Paint()
+      ..color = Colors.amber.shade700
+      ..strokeWidth = 2.5;
+    canvas.drawLine(
+      Offset(cx + w * 0.32, h * 0.6),
+      Offset(cx + w * 0.34, h * 0.82),
+      scepterPaint,
+    );
+    canvas.drawCircle(Offset(cx + w * 0.32, h * 0.58), w * 0.04,
+        Paint()..color = Colors.redAccent);
+  }
+
+  void _drawJoker(Canvas canvas, Size size, double cx) {
+    final w = size.width;
+    final h = size.height;
+
+    final leftRog = Path()
+      ..moveTo(cx - w * 0.15, h * 0.38)
+      ..lineTo(cx - w * 0.48, h * 0.18)
+      ..lineTo(cx - w * 0.22, h * 0.46)
+      ..close();
+    canvas.drawPath(leftRog, Paint()..color = Colors.redAccent);
+
+    final midRog = Path()
+      ..moveTo(cx - w * 0.12, h * 0.36)
+      ..lineTo(cx, h * 0.1)
+      ..lineTo(cx + w * 0.12, h * 0.36)
+      ..close();
+    canvas.drawPath(midRog, Paint()..color = Colors.blueAccent);
+
+    final rightRog = Path()
+      ..moveTo(cx + w * 0.15, h * 0.38)
+      ..lineTo(cx + w * 0.48, h * 0.18)
+      ..lineTo(cx + w * 0.22, h * 0.46)
+      ..close();
+    canvas.drawPath(rightRog, Paint()..color = Colors.amber);
+
+    final bellPaint = Paint()..color = Colors.amber.shade700;
+    canvas.drawCircle(Offset(cx - w * 0.48, h * 0.18), w * 0.05, bellPaint);
+    canvas.drawCircle(Offset(cx, h * 0.1), w * 0.05, bellPaint);
+    canvas.drawCircle(Offset(cx + w * 0.48, h * 0.18), w * 0.05, bellPaint);
+
+    final maskPaint = Paint()..color = Colors.white;
+    canvas.drawOval(
+      Rect.fromCenter(
+          center: Offset(cx, h * 0.48), width: w * 0.42, height: h * 0.28),
+      maskPaint,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+          center: Offset(cx, h * 0.48), width: w * 0.42, height: h * 0.28),
+      Paint()
+        ..color = Colors.purple
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+
+    final eyePaint = Paint()..color = Colors.purple;
+    canvas.drawCircle(Offset(cx - w * 0.09, h * 0.45), w * 0.03, eyePaint);
+    canvas.drawCircle(Offset(cx + w * 0.09, h * 0.45), w * 0.03, eyePaint);
+
+    final smilePaint = Paint()
+      ..color = Colors.red
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8;
+    canvas.drawArc(
+      Rect.fromCenter(
+          center: Offset(cx, h * 0.5), width: w * 0.2, height: h * 0.12),
+      0.1,
+      math.pi - 0.2,
+      false,
+      smilePaint,
+    );
+
+    final collarPaint = Paint()..color = Colors.purple.shade300;
+    final collar = Path()
+      ..moveTo(cx - w * 0.28, h * 0.7)
+      ..lineTo(cx, h * 0.62)
+      ..lineTo(cx + w * 0.28, h * 0.7)
+      ..lineTo(cx, h * 0.82)
+      ..close();
+    canvas.drawPath(collar, collarPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _FaceCardPainter oldDelegate) =>
+      oldDelegate.rank != rank ||
+      oldDelegate.isJoker != isJoker ||
+      oldDelegate.mainColor != mainColor;
 }
