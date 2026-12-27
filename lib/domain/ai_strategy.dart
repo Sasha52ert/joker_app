@@ -5,148 +5,130 @@ import '../presentation/state/game_provider.dart';
 import 'rules_engine.dart';
 
 class AiStrategy {
-import '../../data/models/player.dart';
-import '../../domain/ai_strategy.dart';
-import '../../domain/rules_engine.dart';
+  AiStrategy({required this.engine, required this.difficulty});
 
-final rulesEngineProvider = Provider((_) => const RulesEngine());
+  final RulesEngine engine;
+  final Difficulty difficulty;
+  final _rand = Random();
 
-final gameProvider =
-    StateNotifierProvider<GameNotifier, GameState?>((_) => GameNotifier());
-
-class GameNotifier extends StateNotifier<GameState?> {
-  GameNotifier() : super(null);
-
-  final _engine = const RulesEngine();
-
-  void startGame({Difficulty difficulty = Difficulty.normal}) {
-    final deck = Deck.shuffled();
-    final players = [
-      Player(id: 0, name: 'Вы', isHuman: true),
-      Player(id: 1, name: 'ИИ', isHuman: false),
-    ];
-
-    // Раздача строго по 7 карт каждому
-    for (int i = 0; i < 7; i++) {
-      for (final p in players) {
-        final c = deck.draw();
-        if (c != null) p.hand.add(c);
-      }
+  void executeTurn(GameState s, GameNotifier notifier) {
+    if (s.phase == TurnPhase.take) {
+      _take(s, notifier);
+    } else if (s.phase == TurnPhase.meld) {
+      _meld(s, notifier);
+    } else if (s.phase == TurnPhase.discard) {
+      _discard(s, notifier);
     }
-
-    // Стартовая карта ряда
-    final startCard = deck.draw();
-    final row = <Card>[if (startCard != null) startCard];
-
-    state = GameState(
-      players: players,
-      deck: deck,
-      row: row,
-      currentPlayerIndex: 0,
-      phase: TurnPhase.take,
-      difficulty: difficulty,
-    );
-    _maybeAITurn();
   }
 
-  void takeFromDeck() {
-    final s = state;
-    if (s == null || s.phase != TurnPhase.take) return;
-    final c = s.deck.draw();
-    if (c == null) return;
-    s.current.hand.add(c);
-    s.tookFromRow = false;
-    s.phase = TurnPhase.meld;
-    state = s.copyWith(phase: TurnPhase.meld, tookFromRow: false);
-  }
-
-  void takeFromRow(int index) {
-    final s = state;
-    if (s == null || s.phase != TurnPhase.take) return;
-    if (!_engine.canTakeFromRow(index, s.row.length)) return;
-    final taken = s.row.sublist(index);
-    s.row.removeRange(index, s.row.length);
-    s.current.hand.addAll(taken);
-    s.tookFromRow = true;
-    s.phase = TurnPhase.meld;
-    state = s.copyWith(phase: TurnPhase.meld, tookFromRow: true);
-  }
-
-  bool meldCards(List<Card> selected) {
-    final s = state;
-    if (s == null || s.phase != TurnPhase.meld) return false;
-    final meld = _engine.validateMeld(selected);
-    if (meld == null) return false;
-    for (final c in selected) {
-      if (!s.current.hand.contains(c)) return false;
-    }
-    for (final c in selected) {
-      s.current.hand.remove(c);
-    }
-    s.current.melds.add(meld);
-    state = s.copyWith();
-
-    if (s.current.hand.isEmpty) {
-      _endRound(endedBy: s.current.id);
-    }
-    return true;
-  }
-
-  /// После выкладок игрок обязан сбросить 1 карту в ряд (чтобы рука не росла).
-  void proceedToDiscard() {
-    final s = state;
-    if (s == null || s.phase != TurnPhase.meld) return;
-    if (s.current.hand.isEmpty) {
-      _endRound(endedBy: s.current.id);
+  void _take(GameState s, GameNotifier notifier) {
+    if (s.deck.isEmpty && s.row.isNotEmpty) {
+      notifier.takeFromRow(s.row.length - 1);
+      _scheduleMeld(notifier);
       return;
     }
-    s.phase = TurnPhase.discard;
-    state = s.copyWith(phase: TurnPhase.discard);
+
+    if (difficulty == Difficulty.easy) {
+      if (s.row.isNotEmpty && _rand.nextBool()) {
+        notifier.takeFromRow(s.row.length - 1);
+      } else {
+        notifier.takeFromDeck();
+      }
+    } else {
+      final top = s.row.isNotEmpty ? s.row.last : null;
+      if (top != null && _helpsHand(s.current.hand, top)) {
+        notifier.takeFromRow(s.row.length - 1);
+      } else {
+        notifier.takeFromDeck();
+      }
+    }
+    _scheduleMeld(notifier);
   }
 
-  void discardCard(Card card) {
-    final s = state;
-    if (s == null || s.phase != TurnPhase.discard) return;
-    if (!s.current.hand.contains(card)) return;
-    s.current.hand.remove(card);
-    s.row.add(card);
-    if (s.current.hand.isEmpty) {
-      _endRound(endedBy: s.current.id);
-    } else {
-      _endTurn();
+  void _scheduleMeld(GameNotifier notifier) {
+    Future.delayed(const Duration(milliseconds: 300), () {
+      final s = notifier.state;
+      if (s != null && s.phase == TurnPhase.meld && !s.isFinished) {
+        _meld(s, notifier);
+      }
+    });
+  }
+
+  void _meld(GameState s, GameNotifier notifier) {
+    final meld = _findBestMeld(s.current.hand);
+    if (meld != null) {
+      notifier.meldCards(meld);
+      final after = notifier.state;
+      if (after == null || after.isFinished) return;
+    }
+
+    notifier.proceedToDiscard();
+    final s2 = notifier.state;
+    if (s2 != null && s2.phase == TurnPhase.discard && !s2.isFinished) {
+      _discard(s2, notifier);
     }
   }
 
-  void _endTurn() {
-    final s = state!;
-    s.currentPlayerIndex = (s.currentPlayerIndex + 1) % s.players.length;
-    s.phase = TurnPhase.take;
-    s.tookFromRow = false;
-    state = s.copyWith(
-      currentPlayerIndex: s.currentPlayerIndex,
-      phase: TurnPhase.take,
-      tookFromRow: false,
-    );
-    _maybeAITurn();
+  void _discard(GameState s, GameNotifier notifier) {
+    final card = _chooseDiscard(s.current.hand);
+    if (card != null) notifier.discardCard(card);
   }
 
-  void _endRound({required int endedBy}) {
-    final s = state!;
-    s.isFinished = true;
-    state = s.copyWith(isFinished: true, roundEndedBy: endedBy);
+  bool _helpsHand(List<Card> hand, Card top) {
+    for (int i = 0; i < hand.length; i++) {
+      for (int j = i + 1; j < hand.length; j++) {
+        if (engine.validateMeld([hand[i], hand[j], top]) != null) return true;
+      }
+    }
+    return false;
   }
 
-  void _maybeAITurn() {
-    final s = state;
-    if (s == null || s.isFinished) return;
-    if (s.current.isHuman) return;
-    Future.delayed(const Duration(milliseconds: 700), _aiTurn);
+  List<Card>? _findBestMeld(List<Card> hand) {
+    List<Card>? best;
+    int bestScore = -1;
+    for (int i = 0; i < hand.length; i++) {
+      for (int j = i + 1; j < hand.length; j++) {
+        for (int k = j + 1; k < hand.length; k++) {
+          final test = [hand[i], hand[j], hand[k]];
+          final m = engine.validateMeld(test);
+          if (m != null && m.score > bestScore) {
+            bestScore = m.score;
+            best = test;
+          }
+        }
+      }
+    }
+    return best;
   }
 
-  void _aiTurn() {
-    final s = state;
-    if (s == null || s.isFinished) return;
-    final ai = AiStrategy(engine: _engine, difficulty: s.difficulty);
-    ai.executeTurn(s, this);
+  Card? _chooseDiscard(List<Card> hand) {
+    if (hand.isEmpty) return null;
+    if (difficulty == Difficulty.easy) {
+      return hand[_rand.nextInt(hand.length)];
+    }
+    Card? pick;
+    int minScore = 999999;
+    for (final c in hand) {
+      final useful = _usefulness(c, hand);
+      final score = (c.isJoker ? 100 : engine.cardValue(c)) + useful * 1000;
+      if (score < minScore) {
+        minScore = score;
+        pick = c;
+      }
+    }
+    return pick;
+  }
+
+  int _usefulness(Card c, List<Card> hand) {
+    if (c.isJoker) return 999;
+    int links = 0;
+    for (final o in hand) {
+      if (o == c || o.isJoker) continue;
+      if (o.rank == c.rank && o.suit != c.suit) links++;
+      if (o.suit == c.suit && (o.rank!.value - c.rank!.value).abs() <= 2) {
+        links++;
+      }
+    }
+    return links;
   }
 }
