@@ -1,8 +1,10 @@
-import 'dart:async';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../data/models/card.dart';
-import '../../data/models/deck.dart';
-import '../../data/models/game_state.dart';
+import 'dart:math';
+import '../data/models/card.dart';
+import '../data/models/game_state.dart';
+import '../presentation/state/game_provider.dart';
+import 'rules_engine.dart';
+
+class AiStrategy {
 import '../../data/models/player.dart';
 import '../../domain/ai_strategy.dart';
 import '../../domain/rules_engine.dart';
